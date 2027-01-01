@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src blob: data:; worker-src blob:">
+<title>Dome Destripe — Local FFT image cleanup</title>
+<style>
+:root{color-scheme:dark;--bg:#141b20;--panel:#1b252b;--surface:#26333a;--line:#36464d;--text:#eff4f3;--muted:#a9bac0;--accent:#9ee6d7;--dark:#102724}*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:14px/1.5 system-ui,-apple-system,sans-serif}main{display:grid;grid-template-columns:320px minmax(0,1fr);height:100dvh}aside{background:var(--panel);padding:24px;overflow:auto;display:flex;flex-direction:column;gap:14px;border-right:1px solid var(--line)}header small{font-weight:600;letter-spacing:1.75px;color:var(--accent);font-size:10px}h1{font:600 27px/1.1 system-ui;margin:6px 0 0;letter-spacing:-.6px}p{margin:0}small,.muted{color:var(--muted);font-size:12px}.group{border-top:1px solid var(--line);padding-top:13px;display:grid;gap:9px}.group-title{font-size:12px;font-weight:650;color:var(--muted);letter-spacing:.4px}button,select,.file-label{background:var(--surface);color:var(--text);padding:10px 12px;border:1px solid var(--line);border-radius:8px;font:inherit;cursor:pointer;text-align:center;min-height:40px}button:hover:not(:disabled),.file-label:hover{border-color:var(--accent)}button:focus-visible,select:focus-visible,input:focus-visible,.file-label:focus-within{outline:2px solid var(--accent);outline-offset:3px}button:disabled,select:disabled,input:disabled{opacity:.42;cursor:default}.primary,.file-label{background:var(--accent);color:var(--dark);font-weight:700;border-color:transparent}.row{display:flex;gap:7px}.row>*{flex:1;min-width:0}label.field{display:flex;justify-content:space-between;align-items:center;font-size:13px}input[type=range]{width:100%;margin:0;accent-color:var(--accent)}input[type=file]{position:absolute;width:1px;height:1px;opacity:0}.field-note{font-size:11px;color:var(--muted)}.badge{display:flex;align-items:center;gap:7px;font-size:12px;color:var(--muted)}.dot{width:7px;height:7px;background:var(--accent);border-radius:50%}#msg{min-height:36px;font-size:12px;line-height:1.4;color:var(--accent)}#view{display:flex;overflow:auto;min-width:0;min-height:0;position:relative;background:radial-gradient(ellipse at center,#252f35,#11181c);padding:12px}#frame{position:relative;flex:none;margin:auto;display:none}canvas{display:block;width:100%;height:auto}#mask{position:absolute;inset:0;touch-action:none;opacity:.38;cursor:crosshair}#empty{margin:auto;max-width:330px;text-align:center;color:var(--muted)}#empty strong{display:block;font-size:19px;color:var(--text);font-weight:600;margin-bottom:8px}#imageInfo{font-size:11px;color:var(--muted);overflow-wrap:anywhere}#compare[aria-pressed=true]{border-color:var(--accent);color:var(--accent)}#anglePreview{width:44px;height:36px;flex:none;border:1px solid var(--line);border-radius:6px;overflow:hidden;background:var(--surface);position:relative}#angleLines{position:absolute;inset:-25px;background:repeating-linear-gradient(0deg,transparent 0 6px,var(--accent) 6px 8px);transform:rotate(-52deg)}footer{margin-top:auto;color:var(--muted);font-size:11px}@media(max-width:740px){main{grid-template-columns:1fr;grid-template-rows:50dvh 50dvh}aside{grid-row:2;padding:16px;border:0;border-top:1px solid var(--line)}#view{grid-row:1;grid-column:1}}
+</style>
+</head>
+<body>
+<main><aside>
+<header><small>ALEKSANDRA DOME STUDIO</small><h1>Dome Destripe</h1><p class="muted">Directional frequency cleanup</p></header>
+<div class="row"><label class="file-label">Open image<input type="file" id="file" accept="image/png,image/jpeg,image/webp"></label><button id="demo">Try demo</button></div>
+<div class="badge"><span class="dot"></span>Offline · images stay on your device</div>
+<div id="imageInfo">PNG, JPEG or WebP · up to 6 MP</div>
+<div class="group"><div class="group-title">Selection</div><label class="field" for="size">Brush diameter <output id="num">115 px</output></label><input id="size" type="range" min="12" max="360" value="115" disabled><div class="row"><button id="undo" disabled>Undo stroke</button><button id="clear" disabled>Clear</button></div><button id="all" disabled>Select whole image</button></div>
+<div class="group"><div class="group-title">Filter</div><label class="field" for="angle">Stripe angle <output id="angleNum">−52°</output></label><div class="row" style="align-items:center"><input type="range" id="angle" min="-90" max="90" value="-52"><div id="anglePreview" aria-hidden="true"><div id="angleLines"></div></div></div><div class="field-note">Align the preview with the stripes in your image.</div><label class="field" for="power">Strength</label><select id="power"><option value="gentle">Gentle</option><option value="standard" selected>Standard</option><option value="double">Two passes</option></select><label class="field" for="texture">Texture protection</label><select id="texture"><option value="general" selected>General</option><option value="warm">Warm tones (original method)</option></select></div>
+<div class="group"><button class="primary" id="go" disabled>Apply FFT</button><div class="row"><button id="compare" disabled aria-pressed="false">Show original</button><button id="zoom" disabled>100%</button></div><button id="save" disabled>Export PNG</button><p id="msg" role="status" aria-live="polite">Open an image or try the synthetic demo.</p></div>
+<footer>v0.1.0 · Non-destructive processing. Each run starts from your original image.</footer>
+</aside><section id="view"><div id="empty"><strong>Remove repeating stripe artifacts</strong>Open an image and brush over the affected area. The filter reduces selected directional frequencies rather than regenerating pixels.</div><article id="frame"><canvas id="pic" width="0" height="0"></canvas><canvas id="mask" width="0" height="0" aria-label="Brush selection"></canvas></article></section></main>
+<script id="fft-core">
+/* Directional overlap-add FFT adapted from the studio's original local image tool.
+ * All array indices are in image space; frequency angles follow screen coordinates. */
+function brushFFT(data,w,h,wide,ink,direction,warm=false){
+ const dst=new Uint8ClampedArray(data),N=128,K=N*N,pi=Math.PI,FL=Float32Array;
+ const lum=new FL(w*h),cor=new FL(w*h),weight=new FL(w*h),mask=new FL(w*h);
+ const ramp=t=>t<=0?0:t>=1?1:t*t*(3-2*t);
+ let minX=w,minY=h,maxX=-1,maxY=-1;
+ for(let y=0;y<h;y++)for(let x=0;x<w;x++){let i=y*w+x,p=4*i;lum[i]=.2126*data[p]+.7152*data[p+1]+.0722*data[p+2];let a=ink[p+3]/255*data[p+3]/255;
+  if(warm)a*=ramp((data[p]-data[p+2]-18)/40)*ramp((lum[i]-52)/55)*ramp((238-lum[i])/45);
+  mask[i]=a;if(a>0){minX=Math.min(minX,x);maxX=Math.max(maxX,x);minY=Math.min(minY,y);maxY=Math.max(maxY,y);}}
+ if(maxX<0)return dst;
+ const rev=new Int32Array(N),win=new Float64Array(N),s=new Float64Array(N),c=new Float64Array(N);
+ for(let i=0;i<N;i++){rev[i]=parseInt(i.toString(2).padStart(7,'0').split('').reverse().join(''),2);win[i]=Math.sin(pi*i/N)**2;c[i]=Math.cos(2*pi*i/N);s[i]=Math.sin(2*pi*i/N)}
+ const A=new Float64Array(K),B=new Float64Array(K),F=new Float64Array(K);
+ function fft(pos,stride,sign){for(let i=0;i<N;i++)if(i<rev[i]){let u=pos+stride*i,v=pos+stride*rev[i],r=A[u],j=B[u];A[u]=A[v];B[u]=B[v];A[v]=r;B[v]=j}
+  for(let l=2;l<=N;l*=2)for(let k=0;k<N;k+=l)for(let i=0;i<l/2;i++){const t=i*N/l,u=pos+(i+k)*stride,v=u+l/2*stride,im=sign*s[t],re=c[t];const x=re*A[v]-im*B[v],y=re*B[v]+im*A[v];A[v]=A[u]-x;B[v]=B[u]-y;A[u]+=x;B[u]+=y;}}
+ function fft2(sign){for(let i=0;i<N;i++)fft(N*i,1,sign);for(let i=0;i<N;i++)fft(i,N,sign)}
+ for(let j=0;j<N;j++)for(let i=0;i<N;i++){let a=i>N/2?i-N:i,b=j>N/2?j-N:j,rad=Math.hypot(a,b)/N,angle=Math.atan2(b,a)*180/pi;let dev=((angle-direction+270)%180+180)%180-90;F[j*N+i]=(wide?1:.83)*Math.exp(-.5*(dev/(wide?14:10))**2)*ramp((rad-1/64)/.021)*ramp((.205-rad)/.095)}
+ const startY=Math.max(0,Math.ceil((minY-N+1)/32)*32),endY=Math.min(h-N,maxY),startX=Math.max(0,Math.ceil((minX-N+1)/32)*32),endX=Math.min(w-N,maxX);
+ for(let y0=startY;y0<=endY;y0+=32)for(let x0=startX;x0<=endX;x0+=32){let avg=0,needed=false;
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){let p=(y0+j)*w+x0+i;avg+=lum[p];if(mask[p])needed=true}if(!needed)continue;avg/=K;B.fill(0);
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++)A[j*N+i]=(lum[(y0+j)*w+x0+i]-avg)*win[i]*win[j];fft2(-1);
+  for(let p=0;p<K;p++){A[p]*=F[p];B[p]*=F[p]}fft2(1);
+  for(let j=0;j<N;j++)for(let i=0;i<N;i++){let p=(y0+j)*w+x0+i,t=win[i]*win[j];cor[p]+=A[j*N+i]*t/K;weight[p]+=t*t;}}
+ for(let y=minY;y<=maxY;y++)for(let x=minX;x<=maxX;x++){let i=y*w+x;if(mask[i]<=0||weight[i]<=0)continue;const gx=lum[y*w+Math.min(w-1,x+1)]-lum[y*w+Math.max(0,x-1)],gy=lum[Math.min(h-1,y+1)*w+x]-lum[Math.max(0,y-1)*w+x];const limit=wide?11:7,d=Math.round(limit*Math.tanh(cor[i]/Math.max(weight[i],.001)/limit)*mask[i]*(1-ramp((Math.hypot(gx,gy)-24)/39)));for(let j=i*4;j<i*4+3;j++)dst[j]=data[j]-d;}
+ return dst;
+}
+function processImage(data,W,H,selection,stripeAngle= -52,strength='standard',warm=false){
+ if(!Number.isInteger(W)||!Number.isInteger(H)||W<128||H<128||W*H>6000000||Math.max(W,H)>6000||data.length!==W*H*4||selection.length!==data.length)throw Error('Unsupported image size or buffer');
+ const w=Math.ceil(W/32)*32+256,h=Math.ceil(H/32)*32+256,pad=new Uint8ClampedArray(w*h*4),ink=new Uint8ClampedArray(pad.length);
+ // Reflect image edges instead of padding with black; keep brush outside original empty.
+ const reflect=(i,n)=>{let k=((i%(2*n)+2*n)%(2*n));return k<n?k:2*n-k-1;};
+ for(let y=0;y<h;y++){const sy=reflect(y-128,H);for(let x=0;x<w;x++){const sx=reflect(x-128,W),p=4*(y*w+x),q=4*(sy*W+sx);pad[p]=data[q];pad[p+1]=data[q+1];pad[p+2]=data[q+2];pad[p+3]=data[q+3];}if(y>=128&&y<128+H){let j=4*(y*w+128),a=(y-128)*W*4;ink.set(selection.subarray(a,a+W*4),j);}}
+ let result=pad;
+ for(let i=0;i<(strength==='double'?2:1);i++)result=brushFFT(result,w,h,strength!=='gentle',ink,stripeAngle+90,warm);
+ const out=new Uint8ClampedArray(data.length);for(let y=0;y<H;y++){let j=4*((y+128)*w+128);out.set(result.subarray(j,j+4*W),y*W*4)}return out;
+}
+function makeDemo(W=768,H=512){const pixels=new Uint8ClampedArray(W*H*4),clean=new Uint8ClampedArray(pixels.length),angle=38*Math.PI/180;for(let y=0;y<H;y++)for(let x=0;x<W;x++){let p=4*(y*W+x),grain=2*Math.sin(x*1.41+y*.21)+2*Math.cos(y*1.17-x*.31),a=15*Math.sin(2*Math.PI*(x*Math.cos(angle)+y*Math.sin(angle))/15),b=145+26*Math.sin(x/51)*Math.cos(y/67)+grain+18*Math.sin(y/38);for(let c=0;c<3;c++){clean[p+c]=b+[12,4,-5][c];pixels[p+c]=b+[12,4,-5][c]+a;}clean[p+3]=pixels[p+3]=255;}return {pixels,clean};}
+</script>
+<script>
+'use strict';
+const $=id=>document.getElementById(id),pic=$('pic'),mask=$('mask'),ctx=pic.getContext('2d',{willReadFrequently:true}),m=mask.getContext('2d',{willReadFrequently:true}),msg=t=>$('msg').textContent=t;
+let W=0,H=0,raw=null,out=null,lines=[],full=false,drawing=false,big=false,base='image',busy=false,original=false,loadId=0;
+function fit(){if(W)$('frame').style.width=(big?W:Math.min(Math.max(1,$('view').clientWidth-24)/W,Math.max(1,$('view').clientHeight-24)/H,1)*W)+'px';}
+window.addEventListener('resize',fit);
+function controls(){const ready=!!raw;for(let k of ['size','zoom','all'])$(k).disabled=!ready||busy;$('undo').disabled=!ready||busy||(!lines.length&&!full);$('clear').disabled=$('undo').disabled;$('go').disabled=!ready||busy||(!lines.length&&!full);for(let k of ['compare','save'])$(k).disabled=!out||busy;for(let k of ['file','demo','angle','power','texture'])$(k).disabled=busy;mask.style.pointerEvents=busy?'none':'auto';}
+function showOriginal(value){original=value;$('compare').setAttribute('aria-pressed',String(value));$('compare').textContent=value?'Show result':'Show original';if(raw)ctx.putImageData(value||!out?raw:out,0,0);}
+function reset(){out=null;showOriginal(false);mask.style.opacity=.38;controls();}
+function stamp([x,y,r]){let g=m.createRadialGradient(x,y,0,x,y,r);g.addColorStop(0,'#2bfad3');g.addColorStop(.55,'#2bfad3');g.addColorStop(1,'#2bfad300');m.fillStyle=g;m.fillRect(x-r,y-r,2*r,2*r);}
+function redraw(){reset();m.clearRect(0,0,W,H);if(full){m.fillStyle='#2bfad3';m.fillRect(0,0,W,H);}else for(const line of lines)line.forEach(stamp);controls();msg(full||lines.length?'Selection ready. Apply FFT.':'Brush over the stripes to select an area.');}
+function setup(image,name){W=image.width;H=image.height;base=name;for(const c of [pic,mask]){c.width=W;c.height=H;}raw=image;lines=[];full=false;big=false;$('zoom').textContent='100%';$('empty').hidden=true;$('frame').style.display='block';$('imageInfo').textContent=`${name} · ${W} × ${H}`;redraw();fit();}
+$('file').onchange=async e=>{const f=e.target.files[0];if(!f)return;const ticket=++loadId;e.target.value='';try{const im=await createImageBitmap(f);if(ticket!==loadId){im.close();return;}if(im.width*im.height>6000000||Math.min(im.width,im.height)<128||Math.max(im.width,im.height)>6000){im.close();return msg('Use images from 128 to 6000 px per side, up to 6 MP.');}const c=document.createElement('canvas');c.width=im.width;c.height=im.height;const d=c.getContext('2d');d.drawImage(im,0,0);im.close();setup(d.getImageData(0,0,c.width,c.height),f.name.replace(/\.[^.]+$/,''));}catch{msg('Could not decode this image. Try PNG, JPEG or WebP.');}};
+$('demo').onclick=()=>{++loadId;const {pixels}=makeDemo();setup(new ImageData(pixels,768,512),'synthetic-demo');$('angle').value=-52;$('angle').oninput();$('power').value='standard';$('texture').value='general';full=true;redraw();msg('Synthetic diagonal stripes. Apply FFT, then compare.');};
+$('all').onclick=()=>{full=true;lines=[];redraw();};$('undo').onclick=()=>{if(full)full=false;else lines.pop();redraw();};$('clear').onclick=()=>{lines=[];full=false;redraw();};
+$('zoom').onclick=()=>{big=!big;fit();$('zoom').textContent=big?'Fit':'100%';};$('size').oninput=e=>$('num').textContent=e.target.value+' px';
+$('angle').oninput=()=>{const a=+$('angle').value;$('angleNum').textContent=(a<0?'−'+(-a):a)+'°';$('angleLines').style.transform=`rotate(${a}deg)`;};$('angle').onchange=()=>{if(raw)redraw();};for(let id of ['power','texture'])$(id).onchange=()=>{if(raw)redraw();};
+function dab(e){const b=mask.getBoundingClientRect(),x=Math.max(0,Math.min(W-1,(e.clientX-b.left)*W/b.width)),y=Math.max(0,Math.min(H-1,(e.clientY-b.top)*H/b.height)),r=+$('size').value/2,a=lines.at(-1),[u,v]=a.at(-1)||[x,y],n=Math.max(1,Math.ceil(Math.hypot(x-u,y-v)/(r*.35)));for(let i=1;i<=n;i++){let pt=[u+(x-u)*i/n,v+(y-v)*i/n,r];a.push(pt);stamp(pt);}}
+mask.onpointerdown=e=>{if(!raw||busy||e.button!==0||drawing)return;if(full){full=false;m.clearRect(0,0,W,H);}reset();drawing=true;mask.setPointerCapture(e.pointerId);lines.push([]);dab(e);controls();msg('Selection ready. Apply FFT.');};mask.onpointermove=e=>{if(drawing)dab(e);};mask.onlostpointercapture=()=>drawing=false;
+$('compare').onclick=()=>showOriginal(!original);
+$('go').onclick=()=>{if(busy||!raw||(!lines.length&&!full))return;const selection=m.getImageData(0,0,W,H).data,source=raw.data.slice();busy=true;controls();msg('Processing locally…');const workerCode=$('fft-core').textContent+'\nself.onmessage=e=>{try{let {data,W,H,selection,angle,strength,warm}=e.data;let result=processImage(data,W,H,selection,angle,strength,warm);self.postMessage({result},[result.buffer]);}catch(error){self.postMessage({error:String(error.message||error)});}}';let url,worker;
+ function finish(error,result){if(worker)worker.terminate();if(url)URL.revokeObjectURL(url);busy=false;if(error){msg('Processing failed: '+error);controls();return;}out=new ImageData(result,W,H);mask.style.opacity=0;showOriginal(false);controls();const changed=result.some((v,i)=>v!==raw.data[i]);msg(changed?'Done. Toggle Show original to compare, then export.':'No visible changes. Try another angle or selection.');}
+ try{url=URL.createObjectURL(new Blob([workerCode],{type:'text/javascript'}));worker=new Worker(url);worker.onmessage=e=>finish(e.data.error,e.data.result);worker.onerror=e=>finish(e.message||'worker could not run');worker.postMessage({data:source,W,H,selection,angle:+$('angle').value,strength:$('power').value,warm:$('texture').value==='warm'},[source.buffer,selection.buffer]);}catch(e){finish(e.message);}};
+$('save').onclick=()=>{if(!out)return;const prev=original;ctx.putImageData(out,0,0);pic.toBlob(b=>{if(!b)return msg('PNG export failed.');let a=document.createElement('a');a.href=URL.createObjectURL(b);a.download=base+'_destripe.png';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),30000);},'image/png');if(prev)ctx.putImageData(raw,0,0);};
+controls();
+</script></body></html>
