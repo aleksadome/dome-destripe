@@ -1,0 +1,11 @@
+const fs=require('node:fs');const vm=require('node:vm');const assert=require('node:assert/strict');const path=require('node:path');
+const html=fs.readFileSync(path.join(__dirname,'..','index.html'),'utf8');const core=html.match(/<script id="fft-core">([\s\S]*?)<\/script>/)[1];const ctx=vm.createContext({});vm.runInContext(core,ctx);const {processImage,makeDemo}=ctx;
+const W=384,H=256,{pixels,clean}=makeDemo(W,H),ink=new Uint8ClampedArray(pixels.length);for(let i=3;i<ink.length;i+=4)ink[i]=255;
+function mse(a,b){let sum=0;for(let i=0;i<a.length;i+=4)sum+=(a[i]-b[i])**2;return sum/(a.length/4);}
+const result=processImage(pixels,W,H,ink,-52,'standard',false);const before=mse(pixels,clean),after=mse(result,clean);console.log(`Demo MSE: ${before.toFixed(2)} → ${after.toFixed(2)} (${((1-after/before)*100).toFixed(1)}% reduction)`);assert(after<before*.7,'matched angle must reduce demo artifacts');
+const noMask=processImage(pixels,W,H,new Uint8ClampedArray(pixels.length));assert(Buffer.from(noMask).equals(Buffer.from(pixels)),'empty selection is identity');
+const half=ink.slice();for(let y=0;y<H;y++)for(let x=W/2;x<W;x++)half[(y*W+x)*4+3]=0;const local=processImage(pixels,W,H,half);for(let y=0;y<H;y++)for(let x=W/2;x<W;x++){let p=(y*W+x)*4;assert.equal(local[p],pixels[p]);assert.equal(local[p+1],pixels[p+1]);assert.equal(local[p+2],pixels[p+2]);assert.equal(local[p+3],pixels[p+3]);}
+const grayscale=new Uint8ClampedArray(pixels);for(let p=0;p<grayscale.length;p+=4)grayscale[p+1]=grayscale[p+2]=grayscale[p];const gray=processImage(grayscale,W,H,ink);assert(!Buffer.from(gray).equals(Buffer.from(grayscale)),'general mode supports grayscale');
+const transparent=pixels.slice();transparent[3]=0;const alpha=processImage(transparent,W,H,ink);for(let p=3;p<alpha.length;p+=4)assert.equal(alpha[p],transparent[p]);assert.equal(alpha[0],transparent[0]);
+const flat=new Uint8ClampedArray(128*128*4).fill(127);for(let i=3;i<flat.length;i+=4)flat[i]=255;assert(Buffer.from(processImage(flat,128,128,new Uint8ClampedArray(flat.length).fill(255))).equals(Buffer.from(flat)),'flat field preserved');
+assert.throws(()=>processImage(pixels,1,H,ink));console.log('PASS: artifact reduction, empty selection, local selection, grayscale, alpha, flat field and size bounds.');
